@@ -369,6 +369,11 @@ input[type="range"]{flex:1;min-width:0;height:42px;accent-color:var(--teal);marg
 .doc-close-row{margin-top:14px}
 .doc-close-row .btn{width:100%}
 </style>
+<style id="safe-area-fix">
+.wrap{padding-top:calc(14px + env(safe-area-inset-top,0px))!important}
+.gear-btn{top:calc(12px + env(safe-area-inset-top,0px))!important}
+.menu-sheet,.drawer{padding-top:env(safe-area-inset-top,0px)}
+</style>
 </head>
 <body>
 
