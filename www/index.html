@@ -442,16 +442,20 @@ body:has(#step2.on,#step3.on) .gear-btn{top:calc(9px + env(safe-area-inset-top,0
 #step2 .page-head,#step3 .page-head{margin-top:14px}
 .done-head{margin-top:14px}
 
-.loading-overlay{position:fixed;inset:0;z-index:150;background:#fdf6e7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#21332f}
-.loading-sub{font-size:13px;color:#5a746e;margin-top:-6px}
-.loading-bar-space{width:200px;height:4px;visibility:hidden}
-.loading-pct-space{font-size:12px;font-weight:700;line-height:1.2;visibility:hidden}
+/* loading (解析画面と揃えた形) */
+.loading-overlay{position:fixed;inset:0;z-index:150;background:var(--bg);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;overflow-y:auto;
+  padding:calc(24px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
 .loading-overlay[hidden]{display:none!important}
-.loading-overlay .saboran{height:110px}
-.loading-overlay .cutting-anim{height:110px}
-.loading-spinner{width:42px;height:42px;border-radius:50%;border:5px solid #cfe8e2;border-top-color:#0d9488;animation:loadingSpin .8s linear infinite}
-@keyframes loadingSpin{to{transform:rotate(360deg)}}
-.loading-text{font-size:16px;font-weight:900;letter-spacing:.08em}
+.loading-inner{width:100%;max-width:420px;margin:auto 0;display:flex;flex-direction:column;align-items:center}
+.loading-overlay .saboran{height:min(88px,13dvh)}
+.loading-title{margin:10px 0 4px;font-size:19px;font-weight:800;font-family:"M PLUS Rounded 1c",sans-serif}
+.loading-sub{margin:0;color:var(--sub);font-size:13px;font-weight:700;line-height:1.7}
+.loading-inner .prog{margin-top:20px}
+.loading-fill-indeterminate{width:38%!important;animation:loadingSlide 1s ease-in-out infinite alternate}
+@keyframes loadingSlide{from{margin-left:0}to{margin-left:62%}}
+@media (prefers-reduced-motion:reduce){.loading-fill-indeterminate{animation:none}}
+.loading-ad{margin-top:48px}
 
 </style>
 </head>
@@ -878,14 +882,27 @@ function pickMedia(){
       $("pickPane").hidden=true; $("analyzePane").hidden=true; $("rangePane").hidden=false;
       $("rangeName").textContent=items[0].name||"動画";
       $("rangeMeta").textContent="読み込み中…";
-      window.__showLoading("動画を読み込んでいます");
+      window.__showLoading("端末の中だけで処理してるよ。");
       hideNativeLoading();
     }
     var chain=Promise.resolve(), files=[];
     items.forEach(function(it){
       chain=chain.then(function(){
         var src=it.path.indexOf("file://")===0 ? it.path : "file://"+it.path;
-        return fetch(window.Capacitor.convertFileSrc(src)).then(function(r){ return r.blob(); }).then(function(blob){
+        return fetch(window.Capacitor.convertFileSrc(src)).then(function(r){
+          var total=parseInt(r.headers.get("content-length")||"0",10);
+          if(r.body && r.body.getReader && total>0){
+            var reader=r.body.getReader(), chunks=[], received=0;
+            var pump=function(){ return reader.read().then(function(res){
+              if(res.done) return new Blob(chunks,{type:r.headers.get("content-type")||""});
+              chunks.push(res.value); received+=res.value.length;
+              if(window.__setLoadingProgress) window.__setLoadingProgress(received/total);
+              return pump();
+            }); };
+            return pump();
+          }
+          return r.blob();
+        }).then(function(blob){
           files.push(new File([blob], it.name || "file", {type: it.mime || blob.type || ""}));
         });
       });
@@ -930,7 +947,7 @@ function showError(title,body){
 }
 
 function loadVideo(file){
-  window.__showLoading("動画を読み込んでいます");
+  window.__showLoading("端末の中だけで処理してるよ。");
   if(file.type && file.type.indexOf("video/")!==0){
     showError("動画ファイルを選んでね","写真や他のファイルは読み込めないよ。動画（MP4 / MOV など）を選んでね。");
     return;
@@ -2081,10 +2098,26 @@ Array.prototype.forEach.call(list.querySelectorAll(".menu-item"),function(item){
 });
 })();
 </script>
-<div class="loading-overlay" id="loadingOverlay" hidden role="status" aria-label="読み込み中"><div class="loading-spinner" aria-hidden="true"></div><div class="loading-text">読み込み中…</div><div class="loading-sub" id="loadingSub">動画を読み込んでいます</div><div class="loading-bar-space" aria-hidden="true"></div><div class="loading-pct-space" aria-hidden="true">0%</div></div>
+<div class="loading-overlay" id="loadingOverlay" hidden role="status" aria-label="読み込み中">
+  <div class="loading-inner">
+    <div class="saboran" role="img" aria-label="サボらん"></div>
+    <h3 class="loading-title">動画を読み込んでるよ…</h3>
+    <p class="loading-sub" id="loadingSub">端末の中だけで処理してるよ。</p>
+    <div class="prog">
+      <div class="bar"><i id="loadingFill" class="loading-fill-indeterminate"></i></div>
+      <div class="nums"><span>読み込み中</span><span class="pct" id="loadingPct">…</span></div>
+    </div>
+    <div class="ad-card-inline loading-ad">
+      <span class="ad-label">広告</span>
+      <div class="ad-text"><b>サボらんからのお知らせ</b><span>ここに広告が入ります</span></div>
+      <p class="ad-status">広告再生中…</p>
+    </div>
+  </div>
+</div>
 
 <script>
-window.__showLoading=function(sub){var o=document.getElementById("loadingOverlay");if(!o)return;var s=document.getElementById("loadingSub");if(s&&sub)s.textContent=sub;o.hidden=false;};
+window.__showLoading=function(sub){var o=document.getElementById("loadingOverlay");if(!o)return;var s=document.getElementById("loadingSub");if(s&&sub)s.textContent=sub;if(!o.hidden)return;var f=document.getElementById("loadingFill");if(f){f.className="loading-fill-indeterminate";f.style.width="";}var pc=document.getElementById("loadingPct");if(pc)pc.textContent="…";o.hidden=false;};
+window.__setLoadingProgress=function(frac){var f=document.getElementById("loadingFill");var pc=document.getElementById("loadingPct");if(!f||!pc||frac==null||!isFinite(frac))return;frac=Math.max(0,Math.min(1,frac));f.className="";f.style.width=(frac*100).toFixed(1)+"%";pc.textContent=Math.round(frac*100)+"%";};
 window.__hideLoading=function(){var o=document.getElementById("loadingOverlay");if(o)o.hidden=true;};
 (function(){var b=document.getElementById("backTopBtn");if(b)b.addEventListener("click",function(){var t=document.getElementById("back2Btn");if(t)t.click();});})();
 </script>
