@@ -442,7 +442,10 @@ body:has(#step2.on,#step3.on) .gear-btn{top:calc(9px + env(safe-area-inset-top,0
 #step2 .page-head,#step3 .page-head{margin-top:14px}
 .done-head{margin-top:14px}
 
-.loading-overlay{position:fixed;inset:0;z-index:150;background:rgba(251,250,247,.55);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#21332f}
+.loading-overlay{position:fixed;inset:0;z-index:150;background:#fdf6e7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#21332f}
+.loading-sub{font-size:13px;color:#5a746e;margin-top:-6px}
+.loading-bar-space{width:200px;height:4px;visibility:hidden}
+.loading-pct-space{font-size:12px;font-weight:700;line-height:1.2;visibility:hidden}
 .loading-overlay[hidden]{display:none!important}
 .loading-overlay .saboran{height:110px}
 .loading-overlay .cutting-anim{height:110px}
@@ -585,7 +588,6 @@ setTimeout(hide,4000);
       <div class="foot" id="analyzeFoot" hidden>
         <div class="row">
           <button class="btn big grow" id="cancelBtn" type="button">キャンセル</button>
-          <button class="btn primary big grow" id="adCloseBtn" type="button" disabled>あと少し…</button>
         </div>
       </div>
     </section>
@@ -791,7 +793,7 @@ var video=$("workVideo"), fileInput=$("fileInput");
 var state={
   file:null, url:null, duration:0, vw:0, vh:0,
   pool:[], candidates:[], outputs:[], analyzing:false, cancel:false,
-  previewIdx:-1, adTimer:null, adStartedAt:0, analysisDone:false,
+  previewIdx:-1, adTimer:null, adStartedAt:0, analysisDone:false, autoAdvanceTimer:null, autoAdvanceToken:0,
   fsAdTimer:null, fsAdStartedAt:0,
   mode:"auto", selectionDirty:false, faceBusy:false,
   faceChecked:false, faceFoundAny:false, faceModelFailed:false,
@@ -872,11 +874,11 @@ function pickMedia(){
   window.Capacitor.Plugins.MediaPicker.pick({type:"video", limit:1}).then(function(res){
     var items=(res && res.files) || [];
     if(items.length){
-      /* 先にファイルカードを出して、半透明の読み込み中を重ねる */
+      /* 先にファイルカードを出して、不透明の読み込み中画面を重ねる */
       $("pickPane").hidden=true; $("analyzePane").hidden=true; $("rangePane").hidden=false;
       $("rangeName").textContent=items[0].name||"動画";
       $("rangeMeta").textContent="読み込み中…";
-      window.__showLoading();
+      window.__showLoading("動画を読み込んでいます");
       hideNativeLoading();
     }
     var chain=Promise.resolve(), files=[];
@@ -928,7 +930,7 @@ function showError(title,body){
 }
 
 function loadVideo(file){
-  window.__showLoading();
+  window.__showLoading("動画を読み込んでいます");
   if(file.type && file.type.indexOf("video/")!==0){
     showError("動画ファイルを選んでね","写真や他のファイルは読み込めないよ。動画（MP4 / MOV など）を選んでね。");
     return;
@@ -1021,7 +1023,18 @@ $("rangeEnd").addEventListener("input",function(){
 $("analyzeBtn").addEventListener("click",function(){
   var v=rangeValues(); analyze(v[0],v[1]);
 });
-$("cancelBtn").addEventListener("click",function(){ state.cancel=true; });
+$("cancelBtn").addEventListener("click",function(){
+  state.cancel=true;
+  clearAutoAdvance();
+  if(state.analysisDone){
+    /* 自動遷移の待ち時間中のキャンセル: 進まずに選び直しへ戻る */
+    state.analysisDone=false;
+    stopAdTimer();
+    $("analyzePane").hidden=true; $("analyzeFoot").hidden=true;
+    if(state.duration>LONG_VIDEO){ setupRange(); }
+    else{ $("rangePane").hidden=true; $("step1Foot").hidden=true; $("pickPane").hidden=false; toast("キャンセルしたよ"); }
+  }
+});
 
 /* ---------- analysis ---------- */
 function frameScore(ctx,w,h){
@@ -1207,33 +1220,42 @@ function pickCandidates(frames,maxN){
 }
 
 /* ---------- ad during analysis ---------- */
+function clearAutoAdvance(){
+  if(state.autoAdvanceTimer){clearTimeout(state.autoAdvanceTimer);state.autoAdvanceTimer=null}
+  state.autoAdvanceToken++;
+}
 function stopAdTimer(){
   if(state.adTimer){clearInterval(state.adTimer);state.adTimer=null}
+  clearAutoAdvance();
 }
 function adElapsed(){
   return (Date.now()-state.adStartedAt)/1000;
 }
+/* 解析完了（100%）後、広告が目に入る程度だけ待って自動で候補画面へ。
+   二重遷移・キャンセル後・画面を離れた後の遷移はトークンと表示状態で防ぐ。 */
+function scheduleAutoAdvance(){
+  if(state.autoAdvanceTimer) return;
+  var token=++state.autoAdvanceToken;
+  state.autoAdvanceTimer=setTimeout(function(){
+    state.autoAdvanceTimer=null;
+    if(token!==state.autoAdvanceToken||!state.analysisDone||state.cancel) return;
+    if(!$("step1").classList.contains("on")||$("analyzePane").hidden) return;
+    stopAdTimer();
+    $("analyzeFoot").hidden=true;
+    showStep(2);
+  },1500);
+}
 function updateAdUI(){
   var remain=Math.max(0,3-Math.floor(adElapsed()));
-  var closeBtn=$("adCloseBtn"),status=$("adStatus");
-  if(state.analysisDone&&remain<=0){
+  var status=$("adStatus");
+  if(state.analysisDone){
     status.textContent="ありがとう！";
-    closeBtn.disabled=false;
-    closeBtn.textContent="閉じて候補を見る";
-    $("cancelBtn").hidden=true;
-    stopAdTimer();
-  }else if(state.analysisDone){
-    status.textContent="広告再生中… "+remain;
-    closeBtn.disabled=true;
-    closeBtn.textContent="あと少し…";
+    if(state.adTimer){clearInterval(state.adTimer);state.adTimer=null}
+    scheduleAutoAdvance();
   }else if(remain<=0){
     status.textContent="解析中…";
-    closeBtn.disabled=true;
-    closeBtn.textContent="解析中…";
   }else{
     status.textContent="広告再生中… "+remain;
-    closeBtn.disabled=true;
-    closeBtn.textContent="あと少し…";
   }
 }
 function startAd(){
@@ -1244,11 +1266,6 @@ function startAd(){
   updateAdUI();
   state.adTimer=setInterval(updateAdUI,250);
 }
-$("adCloseBtn").addEventListener("click",function(){
-  if(!state.analysisDone||adElapsed()<3) return;
-  stopAdTimer();
-  showStep(2);
-});
 
 function analyze(start,end){
   if(state.analyzing) return;
@@ -2064,10 +2081,10 @@ Array.prototype.forEach.call(list.querySelectorAll(".menu-item"),function(item){
 });
 })();
 </script>
-<div class="loading-overlay" id="loadingOverlay" hidden role="status" aria-label="読み込み中"><div class="saboran" role="img" aria-label="サボらん"></div><div class="loading-spinner" aria-hidden="true"></div><div class="loading-text">読み込み中…</div></div>
+<div class="loading-overlay" id="loadingOverlay" hidden role="status" aria-label="読み込み中"><div class="loading-spinner" aria-hidden="true"></div><div class="loading-text">読み込み中…</div><div class="loading-sub" id="loadingSub">動画を読み込んでいます</div><div class="loading-bar-space" aria-hidden="true"></div><div class="loading-pct-space" aria-hidden="true">0%</div></div>
 
 <script>
-window.__showLoading=function(){var o=document.getElementById("loadingOverlay");if(o)o.hidden=false;};
+window.__showLoading=function(sub){var o=document.getElementById("loadingOverlay");if(!o)return;var s=document.getElementById("loadingSub");if(s&&sub)s.textContent=sub;o.hidden=false;};
 window.__hideLoading=function(){var o=document.getElementById("loadingOverlay");if(o)o.hidden=true;};
 (function(){var b=document.getElementById("backTopBtn");if(b)b.addEventListener("click",function(){var t=document.getElementById("back2Btn");if(t)t.click();});})();
 </script>
