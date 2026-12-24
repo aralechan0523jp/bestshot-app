@@ -743,8 +743,8 @@ setTimeout(hide,4000);
         <h3>顔判定について</h3>
         <p>カスタムモードの「顔が写ってる」「カメラ目線」「目が開いてる」などの判定は、端末上で動く顔判定モデルを使って行います。判定のためにモデルファイルを読み込む場合がありますが、その際に動画や顔のデータが送信されることはありません。顔判定の結果も端末の外へ送られません。</p>
         <h3>広告について</h3>
-        <p>現在、解析中の画面と、保存へ進む前に表示される全画面の広告枠はモック（見本）であり、実際の広告配信は行っていません。</p>
-        <p>将来、広告配信を行う場合は、広告配信事業者が端末の識別子などを利用して広告を表示する場合があります。その際は、本ポリシーを改定してお知らせします。</p>
+        <p>解析中の画面と、保存へ進む前に、Google AdMobによる広告を表示します。</p>
+        <p>広告配信のために、Google等の広告配信事業者が端末の識別子などを利用する場合があります。</p>
         <h3>その他の情報</h3>
         <p>本アプリは、アカウント登録なしで利用でき、氏名やメールアドレスなどの個人情報を取得しません。お問い合わせでメールを送っていただいた場合は、その内容を返信と改善のためにのみ利用します。</p>
         <h3>改定について</h3>
@@ -1887,6 +1887,7 @@ function updateFsAdUI(){
   }
 }
 function openFsAd(){
+  if(window.__admobInterstitial&&window.__admobInterstitial(function(){buildOutputs();})) return;
   stopFsAdTimer();
   state.fsAdStartedAt=Date.now();
   $("fsAdCount").hidden=false;
@@ -2122,6 +2123,92 @@ window.__showLoading=function(sub){var o=document.getElementById("loadingOverlay
 window.__setLoadingProgress=function(frac){var f=document.getElementById("loadingFill");var pc=document.getElementById("loadingPct");if(!f||!pc||frac==null||!isFinite(frac))return;frac=Math.max(0,Math.min(1,frac));f.className="";f.style.width=(frac*100).toFixed(1)+"%";pc.textContent=Math.round(frac*100)+"%";};
 window.__hideLoading=function(){var o=document.getElementById("loadingOverlay");if(o)o.hidden=true;};
 (function(){var b=document.getElementById("backTopBtn");if(b)b.addEventListener("click",function(){var t=document.getElementById("back2Btn");if(t)t.click();});})();
+</script>
+
+<script>
+/* ===== AdMob (本番) =====
+   ネイティブ(Capacitor)でのみ動作。Webでは何もせず従来モックのまま。
+   全面広告が読み込めない時は待たずに次へ進む。 */
+(function(){
+  var BANNER_ID="ca-app-pub-6763170605019703/6805945754", INTER_ID="ca-app-pub-6763170605019703/8100689436", BANNER_SEL="#analyzePane .ad-card-inline,#loadingOverlay .ad-card-inline";
+  var cap=window.Capacitor;
+  var AdMob=(cap&&cap.Plugins&&cap.Plugins.AdMob)||null;
+  if(!AdMob) return;
+  var ready=false, interLoaded=false, interLoading=false, bannerOn=false, bannerMargin=-1;
+  function preloadInter(){
+    if(!ready||interLoaded||interLoading) return;
+    interLoading=true;
+    AdMob.prepareInterstitial({adId:INTER_ID}).then(function(){interLoaded=true;interLoading=false;})
+      .catch(function(){interLoading=false;});
+  }
+  AdMob.addListener("interstitialAdLoaded",function(){interLoaded=true;interLoading=false;});
+  AdMob.addListener("interstitialAdFailedToLoad",function(){interLoaded=false;interLoading=false;});
+  function init(){
+    AdMob.initialize().then(function(){
+      ready=true;
+      var chain=Promise.resolve();
+      if(AdMob.trackingAuthorizationStatus&&AdMob.requestTrackingAuthorization){
+        chain=chain.then(function(){return AdMob.trackingAuthorizationStatus();})
+          .then(function(s){ if(s&&s.status==="notDetermined") return AdMob.requestTrackingAuthorization(); })
+          .catch(function(){});
+      }
+      if(AdMob.requestConsentInfo&&AdMob.showConsentForm){
+        chain=chain.then(function(){return AdMob.requestConsentInfo();})
+          .then(function(info){ if(info&&info.isConsentFormAvailable&&info.status==="REQUIRED") return AdMob.showConsentForm(); })
+          .catch(function(){});
+      }
+      chain.then(preloadInter);
+    }).catch(function(){});
+  }
+  setTimeout(init,1200);
+  /* 全面広告: 表示できたら閉じた時に done、失敗/未読込はそのまま done */
+  window.__admobInterstitial=function(done){
+    if(!ready) return false;
+    var finished=false;
+    function finish(){ if(finished) return; finished=true; interLoaded=false; preloadInter(); done(); }
+    function show(){
+      var h1,h2;
+      AdMob.addListener("interstitialAdDismissed",function(){finish();}).then(function(h){h1=h;});
+      AdMob.addListener("interstitialAdFailedToShow",function(){finish();}).then(function(h){h2=h;});
+      AdMob.showInterstitial().catch(finish);
+    }
+    if(interLoaded){ show(); }
+    else{
+      var waited=false;
+      var timer=setTimeout(function(){ waited=true; finish(); },6000);
+      AdMob.prepareInterstitial({adId:INTER_ID}).then(function(){
+        clearTimeout(timer); if(waited) return; interLoaded=true; show();
+      }).catch(function(){ clearTimeout(timer); if(!waited) finish(); });
+    }
+    return true;
+  };
+  /* バナー: モック枠が見えている間だけ下部に本物を表示し、モックは隠す */
+  if(BANNER_SEL){
+    setInterval(function(){
+      if(!ready) return;
+      var cards=document.querySelectorAll(BANNER_SEL), target=null;
+      for(var i=0;i<cards.length;i++){
+        var el=cards[i], vis=true, n=el;
+        while(n&&n!==document.body){ if(n.hidden){vis=false;break;} n=n.parentElement; }
+        if(vis&&el.offsetParent!==null){ target=el; break; }
+      }
+      if(target){
+        var inLoading=!!target.closest("#loadingOverlay");
+        var margin=inLoading?18:86;
+        if(!bannerOn||margin!==bannerMargin){
+          bannerOn=true; bannerMargin=margin;
+          target.style.visibility="hidden";
+          AdMob.showBanner({adId:BANNER_ID,adSize:"ADAPTIVE_BANNER",position:"BOTTOM_CENTER",margin:margin})
+            .catch(function(){ bannerOn=false; target.style.visibility=""; });
+        }
+      }else if(bannerOn){
+        bannerOn=false; bannerMargin=-1;
+        AdMob.hideBanner().catch(function(){});
+        for(var j=0;j<cards.length;j++) cards[j].style.visibility="";
+      }
+    },500);
+  }
+})();
 </script>
 </body>
 </html>
