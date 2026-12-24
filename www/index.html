@@ -579,8 +579,8 @@ setTimeout(hide,4000);
             <img class="thumb-live" id="liveThumb" alt="" hidden>
             <div class="ad-card-inline" id="adCard">
               <span class="ad-label">広告</span>
-              <div class="ad-text"><b>サボらんからのお知らせ</b><span>ここに広告が入ります</span></div>
-              <p class="ad-status" id="adStatus">広告再生中… 3</p>
+              <div class="ad-text"><b>サボらんからのお知らせ</b><span>ここにバナー広告が入ります</span></div>
+              <p class="ad-status" id="adStatus">バナー広告</p>
             </div>
           </div>
         </div>
@@ -1264,14 +1264,10 @@ function scheduleAutoAdvance(){
 function updateAdUI(){
   var remain=Math.max(0,3-Math.floor(adElapsed()));
   var status=$("adStatus");
+  status.textContent="バナー広告";
   if(state.analysisDone){
-    status.textContent="ありがとう！";
     if(state.adTimer){clearInterval(state.adTimer);state.adTimer=null}
     scheduleAutoAdvance();
-  }else if(remain<=0){
-    status.textContent="解析中…";
-  }else{
-    status.textContent="広告再生中… "+remain;
   }
 }
 function startAd(){
@@ -1910,6 +1906,38 @@ $("toStep3Btn").addEventListener("click",function(){
 });
 
 /* ---------- step 3: full-res extraction ---------- */
+function frameIsBlack(cv){
+  try{
+    var sc=document.createElement("canvas"); sc.width=32; sc.height=32;
+    var sctx=sc.getContext("2d",{willReadFrequently:true});
+    sctx.drawImage(cv,0,0,32,32);
+    var d=sctx.getImageData(0,0,32,32).data, sum=0;
+    for(var k=0;k<d.length;k+=4){ sum+=0.2126*d[k]+0.7152*d[k+1]+0.0722*d[k+2]; }
+    return (sum/(d.length/4))<8;
+  }catch(e){ return false; }
+}
+function captureAt(t,attempt){
+  var cv=captureAt._cv, ctx=captureAt._ctx;
+  return seekTo(t).then(function(){
+    return nextFrame().then(nextFrame);
+  }).then(function(){
+    try{ ctx.drawImage(video,0,0,cv.width,cv.height); }catch(e){}
+    var seekMissed=Math.abs(video.currentTime-t)>0.6;
+    if((frameIsBlack(cv)||seekMissed) && attempt<3){
+      /* フレームがまだ描けてない/真っ黒な時は、少し再生してから撮り直す */
+      return new Promise(function(resolve){
+        var wasMuted=video.muted; video.muted=true;
+        var pr=video.play();
+        if(pr&&pr.catch)pr.catch(function(){});
+        setTimeout(function(){
+          try{video.pause();}catch(e){}
+          video.muted=wasMuted;
+          resolve(captureAt(Math.min(t+0.05*(attempt+1),Math.max(0,state.duration-0.05)),attempt+1));
+        },160);
+      });
+    }
+  });
+}
 function buildOutputs(){
   showStep(3);
   state.outputs.forEach(function(o){ URL.revokeObjectURL(o.url); });
@@ -1927,13 +1955,13 @@ function buildOutputs(){
   var cv=document.createElement("canvas");
   cv.width=state.vw; cv.height=state.vh;
   var ctx=cv.getContext("2d");
+  captureAt._cv=cv; captureAt._ctx=ctx;
   var i=0;
   function step(){
     if(i>=chosen.length){ finish(); return; }
     var c=chosen[i];
     $("genNote").textContent="切り出し中… "+(i+1)+" / "+chosen.length+" 枚";
-    seekTo(c.t).then(function(){
-      try{ ctx.drawImage(video,0,0,cv.width,cv.height); }catch(e){}
+    captureAt(c.t,0).then(function(){
       cv.toBlob(function(blob){
         if(blob){
           var name="bestshot-"+fmtTime(c.t).replace(/:/g,"-")+"-"+(i+1)+".jpg";
@@ -2111,8 +2139,8 @@ Array.prototype.forEach.call(list.querySelectorAll(".menu-item"),function(item){
     </div>
     <div class="ad-card-inline loading-ad">
       <span class="ad-label">広告</span>
-      <div class="ad-text"><b>サボらんからのお知らせ</b><span>ここに広告が入ります</span></div>
-      <p class="ad-status">広告再生中…</p>
+      <div class="ad-text"><b>サボらんからのお知らせ</b><span>ここにバナー広告が入ります</span></div>
+      <p class="ad-status">バナー広告</p>
     </div>
   </div>
 </div>
