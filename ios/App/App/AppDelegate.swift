@@ -8,10 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 前回のコピー残り（一時ファイル）を起動時に掃除する
-        DispatchQueue.global(qos: .utility).async {
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MediaPicker", isDirectory: true)
-            try? FileManager.default.removeItem(at: dir)
-        }
+        // 非同期だと削除が遅れて、起動直後に選んだ新しいコピーまで消してしまうため同期で消す
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MediaPicker", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
         return true
     }
 
