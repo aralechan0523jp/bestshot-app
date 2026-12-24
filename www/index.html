@@ -2020,7 +2020,9 @@ function saveFiles(list){
   if(!list.length) return;
   var files=list.map(function(o){ return new File([o.blob],o.name,{type:"image/jpeg"}); });
   if(navigator.canShare && navigator.canShare({files:files})){
-    navigator.share({files:files}).catch(function(err){
+    navigator.share({files:files}).then(function(){
+      toast(list.length>1 ? list.length+"枚 保存しました" : "保存しました");
+    }).catch(function(err){
       if(err && err.name==="AbortError") return;
       fallbackDownload(list);
     });
