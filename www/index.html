@@ -1916,26 +1916,58 @@ function frameIsBlack(cv){
     return (sum/(d.length/4))<8;
   }catch(e){ return false; }
 }
+function frameSig(cv){
+  try{
+    var sc=document.createElement("canvas"); sc.width=16; sc.height=16;
+    var sctx=sc.getContext("2d",{willReadFrequently:true});
+    sctx.drawImage(cv,0,0,16,16);
+    var d=sctx.getImageData(0,0,16,16).data, sig=[];
+    for(var k=0;k<d.length;k+=4){ sig.push(Math.round((d[k]+d[k+1]+d[k+2])/3)); }
+    return sig;
+  }catch(e){ return null; }
+}
 function captureAt(t,attempt){
   var cv=captureAt._cv, ctx=captureAt._ctx;
-  return seekTo(t).then(function(){
-    return nextFrame().then(nextFrame);
+  /* 一時停止中のシークだけだと iOS が新しいフレームを描かないことがある。
+     少し手前から再生して、目標時刻のフレームが実際に表示されてから撮る。 */
+  var startAt=Math.max(0,t-0.35);
+  return seekTo(startAt).then(function(){
+    return new Promise(function(resolve){
+      var done=false, wasMuted=video.muted;
+      video.muted=true;
+      function finish(){
+        if(done) return; done=true;
+        try{video.pause();}catch(e){}
+        video.muted=wasMuted;
+        resolve();
+      }
+      var pr=video.play();
+      if(pr&&pr.catch)pr.catch(function(){});
+      if(video.requestVideoFrameCallback){
+        var onFrame=function(now,meta){
+          if(done) return;
+          if(meta && meta.mediaTime>=t-0.02){ finish(); return; }
+          video.requestVideoFrameCallback(onFrame);
+        };
+        video.requestVideoFrameCallback(onFrame);
+      }
+      setTimeout(finish,1400);
+    });
+  }).then(function(){
+    return nextFrame();
   }).then(function(){
     try{ ctx.drawImage(video,0,0,cv.width,cv.height); }catch(e){}
-    var seekMissed=Math.abs(video.currentTime-t)>0.6;
-    if((frameIsBlack(cv)||seekMissed) && attempt<3){
-      /* フレームがまだ描けてない/真っ黒な時は、少し再生してから撮り直す */
-      return new Promise(function(resolve){
-        var wasMuted=video.muted; video.muted=true;
-        var pr=video.play();
-        if(pr&&pr.catch)pr.catch(function(){});
-        setTimeout(function(){
-          try{video.pause();}catch(e){}
-          video.muted=wasMuted;
-          resolve(captureAt(Math.min(t+0.05*(attempt+1),Math.max(0,state.duration-0.05)),attempt+1));
-        },160);
-      });
+    var sig=frameSig(cv);
+    var sameAsPrev=false;
+    if(sig && captureAt._prevSig && Math.abs(t-captureAt._prevT)>0.8){
+      var diff=0;
+      for(var k=0;k<sig.length;k++){ diff+=Math.abs(sig[k]-captureAt._prevSig[k]); }
+      sameAsPrev=(diff/sig.length)<1.5;
     }
+    if((frameIsBlack(cv)||sameAsPrev) && attempt<3){
+      return captureAt(Math.min(t+0.12*(attempt+1),Math.max(0,state.duration-0.05)),attempt+1);
+    }
+    captureAt._prevSig=sig; captureAt._prevT=t;
   });
 }
 function buildOutputs(){
@@ -1955,7 +1987,7 @@ function buildOutputs(){
   var cv=document.createElement("canvas");
   cv.width=state.vw; cv.height=state.vh;
   var ctx=cv.getContext("2d");
-  captureAt._cv=cv; captureAt._ctx=ctx;
+  captureAt._cv=cv; captureAt._ctx=ctx; captureAt._prevSig=null; captureAt._prevT=-99;
   var i=0;
   function step(){
     if(i>=chosen.length){ finish(); return; }
