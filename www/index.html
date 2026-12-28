@@ -847,8 +847,12 @@ function showStep(n){
 function seekTo(t){
   return new Promise(function(resolve){
     var done=false;
-    function finish(){ if(!done){done=true; video.removeEventListener("seeked",finish); resolve();} }
-    video.addEventListener("seeked",finish);
+    function finish(){ if(!done){done=true; video.removeEventListener("seeked",onSeeked); resolve();} }
+    function onSeeked(){
+      /* 別のシークの完了で先に進まないよう、目標時刻に着いてから解決する */
+      if(Math.abs(video.currentTime-t)<0.4) finish();
+    }
+    video.addEventListener("seeked",onSeeked);
     try{ video.currentTime=Math.min(Math.max(t,0), Math.max(0,state.duration-0.03)); }
     catch(e){ finish(); return; }
     setTimeout(finish,3500);
@@ -1825,6 +1829,7 @@ $("back1Btn").addEventListener("click",function(){
 /* preview */
 function openPreview(idx){
   state.previewIdx=idx;
+  var token=(state.previewToken=(state.previewToken||0)+1);
   var c=state.candidates[idx];
   $("previewImg").src=c.thumb;
   $("previewTime").textContent=fmtTimeTenths(c.t);
@@ -1834,7 +1839,8 @@ function openPreview(idx){
   $("previewModal").classList.add("open");
   /* sharper preview straight from the video */
   seekTo(c.t).then(function(){
-    if(state.previewIdx!==idx) return;
+    if(state.previewIdx!==idx||state.previewToken!==token) return;
+    if(Math.abs(video.currentTime-c.t)>0.5) return;
     try{
       var sc=Math.min(1,900/Math.max(state.vw,state.vh));
       var cv=document.createElement("canvas");
@@ -1847,6 +1853,7 @@ function openPreview(idx){
 function closePreview(){
   $("previewModal").classList.remove("open");
   state.previewIdx=-1;
+  state.previewToken=(state.previewToken||0)+1;
 }
 $("previewCloseBtn").addEventListener("click",closePreview);
 $("previewModal").addEventListener("click",function(e){
