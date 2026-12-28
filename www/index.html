@@ -653,7 +653,7 @@ setTimeout(hide,4000);
         <div class="out-grid" id="outGrid"></div>
         <p class="save-hint" id="saveHint" hidden>チェックが付いた写真だけ、まとめて保存できるよ。共有シートが開いたら「画像を保存」を選んでね。うまくいかないときは、写真を長押しでも保存できるよ。</p>
       </div>
-      <div class="foot">
+      <div class="foot" id="step3Foot">
         <button class="btn primary big" id="saveAllBtn" type="button" disabled>まとめて写真に保存</button>
         <div class="row" style="margin-top:9px">
           <button class="btn grow" id="back2Btn" type="button">選び直す</button>
@@ -1988,6 +1988,7 @@ function buildOutputs(){
   $("saveSelCount").textContent="0";
   $("saveAllBtn").disabled=true;
   $("saveAllBtn").textContent="まとめて写真に保存";
+  $("step3Foot").hidden=true;
   $("doneTitle").textContent="切り出し中…";
   $("doneSub").textContent="選んだ瞬間を元の画質で切り出してるよ";
   var chosen=state.candidates.filter(function(c){return c.selected});
@@ -2012,6 +2013,7 @@ function buildOutputs(){
   }
   function finish(){
     $("genNote").hidden=true;
+    $("step3Foot").hidden=false;
     $("doneTitle").textContent="できたよ！";
     $("doneSub").textContent=state.outputs.length+"枚を元の画質（"+state.vw+"×"+state.vh+"）で切り出したよ";
     var grid=$("outGrid");
