@@ -97,7 +97,8 @@ h1,h2,.round{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 section.step{display:none;flex-direction:column;flex:1;min-height:0}
 section.step.on{display:flex}
 .scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:none;touch-action:pan-y;padding-bottom:6px}
-#step1Scroll{padding-bottom:30px}
+#pickFoot{display:none}
+body:has(#step1.on #pickPane:not([hidden])) #pickFoot{display:block;padding-bottom:36px}
 .foot{flex:none;padding-top:10px}
 .foot .row{display:flex;align-items:center;gap:10px}
 .foot .count{font-weight:800;font-size:15px;white-space:nowrap}
@@ -528,15 +529,6 @@ setTimeout(hide,4000);
           </div>
           <div class="err-box" id="errBox" hidden></div>
           <div class="ui-spacer"></div>
-          <div class="ui-btnwrap">
-            <button class="dropzone" id="dropzone" type="button">
-              <span class="plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span>
-              <span class="dz-text"><b>動画を選択</b><span class="dz-sub">タップして動画を選択（複数もOK）</span></span>
-              <span class="ui-arrow" aria-hidden="true">→</span>
-              <span class="ui-caption" aria-hidden="true">VIDEO</span>
-            </button>
-            <div class="saboran ui-mascot" role="img" aria-label="サボらん"></div>
-          </div>
         </div>
 
         <div id="rangePane" hidden>
@@ -588,6 +580,17 @@ setTimeout(hide,4000);
             </div>
           </div>
         </div>
+      </div>
+      <div class="foot" id="pickFoot">
+          <div class="ui-btnwrap">
+            <button class="dropzone" id="dropzone" type="button">
+              <span class="plus"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></span>
+              <span class="dz-text"><b>動画を選択</b><span class="dz-sub">複数選べるよ</span></span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-caption" aria-hidden="true">VIDEO</span>
+            </button>
+            <div class="saboran ui-mascot" role="img" aria-label="サボらん"></div>
+          </div>
       </div>
       <div class="foot" id="step1Foot" hidden>
         <button class="btn primary big" id="analyzeBtn" type="button">この範囲で解析する</button>
