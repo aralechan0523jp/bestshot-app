@@ -43,7 +43,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
 body{
   margin:0;color:var(--ink);overflow:hidden;
   background:
@@ -96,7 +96,8 @@ h1,h2,.round{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 .stage{flex:1;min-height:0;display:flex;flex-direction:column}
 section.step{display:none;flex-direction:column;flex:1;min-height:0}
 section.step.on{display:flex}
-.scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:none;touch-action:pan-y;padding-bottom:6px}
+#step1Scroll{padding-bottom:30px}
 .foot{flex:none;padding-top:10px}
 .foot .row{display:flex;align-items:center;gap:10px}
 .foot .count{font-weight:800;font-size:15px;white-space:nowrap}
