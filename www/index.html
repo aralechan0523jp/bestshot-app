@@ -979,7 +979,7 @@ function loadVideos(files){
   state.pool=[]; state.candidates=[]; state.outputs=[];
   state.faceChecked=false; state.faceFoundAny=false; state.faceModelFailed=false;
   state.selectionDirty=false; state.analysisDone=false;
-  /* 合計10分まで（1本でも複数でも） */
+  /* 合計10分まで（1本でも複数でも）。長さ確認は別要素で、本体を触らない */
   var probeIdx=0,totalDur=0;
   (function probe(){
     if(probeIdx>=state.videos.length){
@@ -991,10 +991,14 @@ function loadVideos(files){
       setCurrentVideo(0).then(startLoaded);
       return;
     }
-    setCurrentVideo(probeIdx).then(function(ok){
-      if(ok) totalDur+=state.duration||0;
-      probeIdx++; probe();
-    });
+    var pv=document.createElement("video");
+    pv.muted=true; pv.playsInline=true; pv.preload="metadata";
+    var done=false;
+    function fin(d){ if(done)return; done=true; totalDur+=d||0; pv.removeAttribute("src"); probeIdx++; probe(); }
+    pv.onloadedmetadata=function(){ fin(isFinite(pv.duration)?pv.duration:0); };
+    pv.onerror=function(){ fin(0); };
+    setTimeout(function(){ fin(0); },8000);
+    pv.src=state.videos[probeIdx].url;
   })();
   function startLoaded(ok){
     window.__hideLoading();
