@@ -979,7 +979,24 @@ function loadVideos(files){
   state.pool=[]; state.candidates=[]; state.outputs=[];
   state.faceChecked=false; state.faceFoundAny=false; state.faceModelFailed=false;
   state.selectionDirty=false; state.analysisDone=false;
-  setCurrentVideo(0).then(function(ok){
+  /* 合計10分まで（1本でも複数でも） */
+  var probeIdx=0,totalDur=0;
+  (function probe(){
+    if(probeIdx>=state.videos.length){
+      if(totalDur>600){
+        window.__hideLoading();
+        showError("動画が長すぎるよ","合計10分以内の動画を選んでね。今は約"+Math.round(totalDur/60)+"分あるよ。");
+        return;
+      }
+      setCurrentVideo(0).then(startLoaded);
+      return;
+    }
+    setCurrentVideo(probeIdx).then(function(ok){
+      if(ok) totalDur+=state.duration||0;
+      probeIdx++; probe();
+    });
+  })();
+  function startLoaded(ok){
     window.__hideLoading();
     if(!ok){
       if(state.videos.length===1){
@@ -994,7 +1011,7 @@ function loadVideos(files){
     }else{
       analyzeAll(state.videos.map(function(v,i){ return {vid:i,start:0,end:null}; }));
     }
-  });
+  }
 }
 /* 対象動画に切り替えてメタデータまで読む。成功で true。
    切り替えは直列化して、連打・競合でも最後の要求が勝つようにする。 */
