@@ -912,7 +912,7 @@ function pickMedia(){
     hideNativeLoading();
     window.__hideLoading();
     if(window.console) console.warn("MediaPicker failed", err);
-    showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。合計10分以内に減らして試してね。");
+    showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。短い動画で試してね。");
   });
 }
 $("dropzone").addEventListener("click",function(){ pickMedia(); });
@@ -963,18 +963,13 @@ function loadVideos(files){
   state.pool=[]; state.candidates=[]; state.outputs=[];
   state.faceChecked=false; state.faceFoundAny=false; state.faceModelFailed=false;
   state.selectionDirty=false; state.analysisDone=false;
-  /* 合計10分まで（1本でも複数でも）。長さ確認は別要素で、本体を触らない */
+  /* 長さ確認は別要素で、本体を触らない（上限なし） */
   var probeIdx=0,totalDur=0,probeBad=false;
   (function probe(){
     if(probeIdx>=state.videos.length){
       if(probeBad){
         window.__hideLoading();
-        showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。合計10分以内に減らして試してね。");
-        return;
-      }
-      if(totalDur>600){
-        window.__hideLoading();
-        showError("動画が長すぎるよ","合計10分以内の動画を選んでね。今は約"+Math.round(totalDur/60)+"分あるよ。");
+        showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。短い動画で試してね。");
         return;
       }
       setCurrentVideo(0).then(startLoaded);
