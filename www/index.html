@@ -902,34 +902,17 @@ function pickMedia(){
       window.__showLoading("端末の中だけで処理してるよ。");
       hideNativeLoading();
     }
-    var chain=Promise.resolve(), files=[];
-    items.forEach(function(it,idx){
-      chain=chain.then(function(){
-        var src=it.path.indexOf("file://")===0 ? it.path : "file://"+it.path;
-        return fetch(window.Capacitor.convertFileSrc(src)).then(function(r){
-          var total=parseInt(r.headers.get("content-length")||"0",10);
-          if(r.body && r.body.getReader && total>0){
-            var reader=r.body.getReader(), chunks=[], received=0;
-            var pump=function(){ return reader.read().then(function(res){
-              if(res.done) return new Blob(chunks,{type:r.headers.get("content-type")||""});
-              chunks.push(res.value); received+=res.value.length;
-              if(window.__setLoadingProgress) window.__setLoadingProgress((idx+received/total)/items.length);
-              return pump();
-            }); };
-            return pump();
-          }
-          return r.blob();
-        }).then(function(blob){
-          files.push(new File([blob], it.name || "file", {type: it.mime || blob.type || ""}));
-        });
-      });
+    /* 動画全体をメモリに読み込まず、ファイルの場所をそのまま再生に使う（長い動画対策） */
+    var files=items.map(function(it){
+      var src=it.path.indexOf("file://")===0 ? it.path : "file://"+it.path;
+      return {name:it.name||"動画",type:it.mime||"video/mp4",__url:window.Capacitor.convertFileSrc(src)};
     });
-    return chain.then(function(){ if(files.length) loadVideos(files); });
+    if(files.length) loadVideos(files);
   }).catch(function(err){
     hideNativeLoading();
     window.__hideLoading();
     if(window.console) console.warn("MediaPicker failed", err);
-    fileInput.click();
+    showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。合計10分以内に減らして試してね。");
   });
 }
 $("dropzone").addEventListener("click",function(){ pickMedia(); });
@@ -972,9 +955,9 @@ function loadVideos(files){
     return;
   }
   $("errBox").hidden=true;
-  state.videos.forEach(function(v){ if(v.url) URL.revokeObjectURL(v.url); });
+  state.videos.forEach(function(v){ if(v.url && v.url.indexOf("blob:")===0) URL.revokeObjectURL(v.url); });
   state.videos=vids.map(function(f){
-    return {file:f,url:URL.createObjectURL(f),name:f.name||"動画",duration:0,vw:0,vh:0,ok:false};
+    return {file:f,url:f.__url||URL.createObjectURL(f),name:f.name||"動画",duration:0,vw:0,vh:0,ok:false};
   });
   state.curVid=-1;
   state.pool=[]; state.candidates=[]; state.outputs=[];
@@ -2348,7 +2331,7 @@ $("saveAllBtn").addEventListener("click",function(){
 });
 $("back2Btn").addEventListener("click",function(){ showStep(2); });
 $("restartBtn").addEventListener("click",function(){
-  state.videos.forEach(function(v){ if(v.url) URL.revokeObjectURL(v.url); });
+  state.videos.forEach(function(v){ if(v.url && v.url.indexOf("blob:")===0) URL.revokeObjectURL(v.url); });
   state.videos=[]; state.curVid=-1;
   state.pool=[]; state.candidates=[];
   state.outputs.forEach(function(o){URL.revokeObjectURL(o.url)}); state.outputs=[];
