@@ -952,6 +952,7 @@ dz.addEventListener("drop",function(e){
 
 function showError(title,body){
   window.__hideLoading();
+  if(window.__hideBanner) window.__hideBanner();
   var box=$("errBox");
   box.innerHTML="<b></b><span></span>";
   box.querySelector("b").textContent=title;
@@ -980,9 +981,14 @@ function loadVideos(files){
   state.faceChecked=false; state.faceFoundAny=false; state.faceModelFailed=false;
   state.selectionDirty=false; state.analysisDone=false;
   /* 合計10分まで（1本でも複数でも）。長さ確認は別要素で、本体を触らない */
-  var probeIdx=0,totalDur=0;
+  var probeIdx=0,totalDur=0,probeBad=false;
   (function probe(){
     if(probeIdx>=state.videos.length){
+      if(probeBad){
+        window.__hideLoading();
+        showError("読み込めなかった…","動画が長すぎるか、読み込めない形式かも。合計10分以内に減らして試してね。");
+        return;
+      }
       if(totalDur>600){
         window.__hideLoading();
         showError("動画が長すぎるよ","合計10分以内の動画を選んでね。今は約"+Math.round(totalDur/60)+"分あるよ。");
@@ -994,10 +1000,10 @@ function loadVideos(files){
     var pv=document.createElement("video");
     pv.muted=true; pv.playsInline=true; pv.preload="metadata";
     var done=false;
-    function fin(d){ if(done)return; done=true; totalDur+=d||0; pv.removeAttribute("src"); probeIdx++; probe(); }
+    function fin(d){ if(done)return; done=true; if(d<0||!d) probeBad=true; else totalDur+=d; pv.removeAttribute("src"); probeIdx++; probe(); }
     pv.onloadedmetadata=function(){ fin(isFinite(pv.duration)?pv.duration:0); };
-    pv.onerror=function(){ fin(0); };
-    setTimeout(function(){ fin(0); },8000);
+    pv.onerror=function(){ fin(-1); };
+    setTimeout(function(){ fin(-1); },8000);
     pv.src=state.videos[probeIdx].url;
   })();
   function startLoaded(ok){
@@ -2526,6 +2532,7 @@ window.__hideLoading=function(){var o=document.getElementById("loadingOverlay");
   };
   /* バナー: モック枠が見えている間だけ下部に本物を表示し、モックは隠す */
   if(BANNER_SEL){
+    window.__hideBanner=function(){ if(bannerOn){ bannerOn=false; bannerMargin=-1; try{AdMob.hideBanner().catch(function(){});}catch(e){} var cs=document.querySelectorAll(BANNER_SEL); for(var j=0;j<cs.length;j++) cs[j].style.visibility=""; } };
     setInterval(function(){
       if(!ready) return;
       var cards=document.querySelectorAll(BANNER_SEL), target=null;
